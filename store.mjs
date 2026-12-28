@@ -1,25 +1,31 @@
-import {CONFIG} from './config.mjs';
 import {uuid,KIND} from './core.mjs';
-const DB='cei-data-v1';
+const DB='cei-data-v1',SCOPE='local';
+// Preserve the existing IndexedDB database, store name and local key.
 async function db(){return await new Promise((res,rej)=>{const req=indexedDB.open(DB,1);req.onupgradeneeded=()=>req.result.createObjectStore('accounts');req.onsuccess=()=>res(req.result);req.onerror=()=>rej(req.error)})}
-async function localGet(key){const d=await db();try{return await new Promise((res,rej)=>{let tx=d.transaction('accounts');let r=tx.objectStore('accounts').get(key);r.onsuccess=()=>res(r.result||[]);r.onerror=()=>rej(r.error)})}finally{d.close()}}
+async function localGet(key){const d=await db();try{return await new Promise((res,rej)=>{let tx=d.transaction('accounts');let r=tx.objectStore('accounts').get(key);r.onsuccess=()=>res(Array.isArray(r.result)?r.result:[]);r.onerror=()=>rej(r.error)})}finally{d.close()}}
 async function localSet(key,value){const d=await db();try{await new Promise((res,rej)=>{let tx=d.transaction('accounts','readwrite');tx.objectStore('accounts').put(value,key);tx.oncomplete=res;tx.onerror=()=>rej(tx.error);tx.onabort=()=>rej(tx.error)})}finally{d.close()}}
-async function localDelete(key){let d=await db();try{await new Promise((res,rej)=>{let t=d.transaction('accounts','readwrite');t.objectStore('accounts').delete(key);t.oncomplete=res;t.onerror=()=>rej(t.error)})}finally{d.close()}}
+export function mergeLocalCache(local,cached){
+ const records=new Map(local.map(i=>[i.id,i]));
+ const hasSettings=local.some(i=>!i.deleted&&i.kind==='settings');
+ for(const i of cached)if(i?.id&&KIND.includes(i.kind)&&!records.has(i.id)&&!(hasSettings&&i.kind==='settings'))records.set(i.id,i);
+ return [...records.values()].map(i=>({...i,dirty:false,conflict:false,remote:null}));
+}
 export class Store{
- constructor(){this.items=[];this.user=null;this.session=null;this.scope='local';this.status='local';this.busy=false;this.error='';this.onchange=()=>{};this.conflicts=[];this.writeQueue=Promise.resolve();this.syncAgain=false;}
- async init(){let saved;try{saved=JSON.parse(localStorage.getItem('cei-session')||'null')}catch{}if(saved?.access_token&&saved?.user?.id){this.session=saved;this.user=saved.user;this.scope=this.user.id;}this.items=await localGet(this.scope);if(this.user)await this.sync();this.onchange()}
- async persist(){const scope=this.scope, snapshot=structuredClone(this.items);this.writeQueue=this.writeQueue.catch(()=>{}).then(()=>localSet(scope,snapshot));await this.writeQueue;}
+ constructor(){this.items=[];this.status='local';this.error='';this.onchange=()=>{};this.writeQueue=Promise.resolve();}
+ async init(){
+  this.items=await localGet(SCOPE);
+  // Import only the cache of the previous active session, if present on this browser.
+  // Leave the original cache and cloud data untouched; never contact the backend.
+  let old;try{old=JSON.parse(localStorage.getItem('cei-session')||'null')}catch{}
+  if(typeof old?.user?.id==='string'&&old.user.id!==SCOPE){
+   this.items=mergeLocalCache(this.items,await localGet(old.user.id));
+   await this.persist();
+  }
+  localStorage.removeItem('cei-session');
+  this.onchange();
+ }
+ async persist(){const snapshot=structuredClone(this.items);this.writeQueue=this.writeQueue.catch(()=>{}).then(()=>localSet(SCOPE,snapshot));await this.writeQueue;}
  active(kind){return this.items.filter(i=>!i.deleted&&(!kind||i.kind===kind))}
- async save(kind,data,id=uuid()){if(!KIND.includes(kind))throw Error('Tipo inválido');let i=this.items.find(x=>x.id===id);if(i&&i.kind!==kind)throw Error('Tipo do registro não pode mudar');if(i)Object.assign(i,{data,dirty:!!this.user,deleted:false,modified:Date.now()});else this.items.push({id,kind,data,version:0,deleted:false,dirty:!!this.user,modified:Date.now()});await this.persist();this.onchange();if(this.user)this.sync();return id}
- async remove(id){let i=this.items.find(x=>x.id===id);if(i){i.deleted=true;i.dirty=!!this.user;i.modified=Date.now();await this.persist();this.onchange();if(this.user)this.sync()}}
- async request(path,body,method='POST',token=null,prefer=null){const headers={apikey:CONFIG.key,'Content-Type':'application/json'};if(token)headers.Authorization='Bearer '+token;if(prefer)headers.Prefer=prefer;let response=await fetch(CONFIG.url+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(25000)});let data;try{data=await response.json()}catch{}if(!response.ok)throw Error(data?.msg||data?.message||data?.error_description||data?.error||'Erro HTTP '+response.status);return data}
- async auth(email,password,signup=false){const data=await this.request(signup?'/auth/v1/signup':'/auth/v1/token?grant_type=password',{email,password});if(!data.access_token){return false}await this.startSession(data);return true}
- async startSession(data){if(!data.user?.id)throw Error('Sessão inválida');while(this.busy)await new Promise(r=>setTimeout(r,100));await this.writeQueue;this.session={...data,expires_at:data.expires_at||Math.floor(Date.now()/1000)+(data.expires_in||3600)};this.user=data.user;localStorage.setItem('cei-session',JSON.stringify(this.session));this.scope=this.user.id;this.items=await localGet(this.scope);await this.sync();this.onchange()}
- async getToken(){if(!this.session)throw Error('Entre na sua conta');if((this.session.expires_at||0)<Date.now()/1000+60){const r=await this.request('/auth/v1/token?grant_type=refresh_token',{refresh_token:this.session.refresh_token});this.session={...r,expires_at:r.expires_at||Math.floor(Date.now()/1000)+(r.expires_in||3600)};localStorage.setItem('cei-session',JSON.stringify(this.session));}return this.session.access_token}
- async recover(email){return await this.request('/auth/v1/recover',{email})}
- async changePassword(password){return await this.request('/auth/v1/user',{password},'PUT',await this.getToken())}
- async logout(){if(this.items.some(i=>i.dirty)&&!confirm('Há alterações não sincronizadas. Exporte um backup antes de sair. Continuar e limpar o cache desta conta?'))return false;while(this.busy)await new Promise(r=>setTimeout(r,100));if(this.user)try{await this.request('/auth/v1/logout',{},'POST',await this.getToken())}catch{}await this.writeQueue;await localDelete(this.scope);localStorage.removeItem('cei-session');this.session=this.user=null;this.scope='local';this.items=await localGet('local');this.status='local';this.error='';this.onchange();return true}
- async sync(){if(!this.user)return;if(this.busy){this.syncAgain=true;return}if(!navigator.onLine){this.status='offline';this.onchange();return}this.busy=true;this.status='sync';this.error='';this.onchange();try{let token=await this.getToken();for(const item of this.items.filter(i=>i.dirty&&!i.conflict)){const modified=item.modified;const res=await this.request('/rest/v1/rpc/sync_study_item',{p_id:item.id,p_kind:item.kind,p_data:item.data,p_deleted:item.deleted,p_version:item.version||0},'POST',token);if(!Array.isArray(res)||!res.length){item.conflict=true;continue}item.version=res[0].version;if(item.modified===modified)item.dirty=false;await this.persist()}let remote=[];for(let offset=0;;offset+=500){const page=await this.request('/rest/v1/study_items?select=id,kind,data,version,deleted&order=id.asc&limit=500&offset='+offset,undefined,'GET',token);if(!Array.isArray(page))throw Error('Resposta de sincronização inválida');remote.push(...page);if(page.length<500)break;}this.conflicts=[];for(const r of remote){const i=this.items.find(x=>x.id===r.id);if(i?.dirty){if(i.conflict||r.version!==i.version){i.conflict=true;i.remote=r;this.conflicts.push(i.id)}continue}if(i)Object.assign(i,{...r,dirty:false,conflict:false,remote:null});else this.items.push({...r,dirty:false})}await this.persist();this.status=this.conflicts.length?'conflict':this.items.some(i=>i.dirty)?'pending':'online';}catch(e){this.status='error';this.error=e.message;}finally{this.busy=false;this.onchange();if(this.syncAgain){this.syncAgain=false;queueMicrotask(()=>this.sync())}}}
- async resolve(id,keep){const i=this.items.find(x=>x.id===id);if(!i?.remote)return;if(keep){i.version=i.remote.version;i.dirty=true;i.modified=Date.now();}else Object.assign(i,i.remote,{dirty:false});i.conflict=false;i.remote=null;await this.persist();await this.sync()}
- async ai(mode,payload){if(!this.user)throw Error('Entre na conta para usar a IA integrada.');return await this.request('/functions/v1/ai',{mode,payload},'POST',await this.getToken())}
+ async save(kind,data,id=uuid()){if(!KIND.includes(kind))throw Error('Tipo inválido');let i=this.items.find(x=>x.id===id);if(i&&i.kind!==kind)throw Error('Tipo do registro não pode mudar');if(i)Object.assign(i,{data,dirty:false,deleted:false,modified:Date.now()});else this.items.push({id,kind,data,version:0,deleted:false,dirty:false,modified:Date.now()});await this.persist();this.onchange();return id}
+ async remove(id){let i=this.items.find(x=>x.id===id);if(i){i.deleted=true;i.dirty=false;i.modified=Date.now();await this.persist();this.onchange()}}
 }

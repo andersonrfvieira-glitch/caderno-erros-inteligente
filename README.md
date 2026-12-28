@@ -1,6 +1,6 @@
-# Caderno de Erros Inteligente — entrega inicial v0.1
+# Caderno de Erros Inteligente — v0.2 (uso individual)
 
-PWA responsiva para aprendizagem por erros. O projeto começa com registros reais vazios; dados de exemplo podem ser importados voluntariamente. A aplicação não depende de chamadas de IA para cadastro, pesquisa, revisão, exportação ou indicadores.
+PWA responsiva para aprendizagem por erros, com entrada direta e sem autenticação. A versão 0.2 armazena os dados no IndexedDB de cada navegador/dispositivo; indicações e questões do ChatGPT são importadas explicitamente via JSON. O projeto começa com registros reais vazios; dados de exemplo podem ser importados voluntariamente. A aplicação não depende de chamadas de IA para cadastro, pesquisa, revisão, exportação ou indicadores.
 
 ## Executar localmente
 
@@ -14,49 +14,15 @@ Abra http://localhost:8765. O arquivo HTML avulso entregue separadamente é uma 
 
 ## Arquitetura e decisões
 
-```
-Navegador / PWA
-  |-- módulos ES nativos (HTML/CSS/JavaScript)
-  |-- IndexedDB, por conta; cache estático via service worker
-  |
-  +-- Supabase Auth (e-mail/senha e recuperação)
-  +-- Supabase REST: study_items / sync_study_item
-        |-- RLS por auth.uid()
-        |-- controle de versão e tombstones
-  +-- Edge Function ai
-        |-- valida JWT junto ao Auth
-        |-- cotas atômicas no banco via RPC restrita
-        +-- provedor configurável (Groq, OpenAI, OpenRouter, Gemini)
-```
+A interface usa HTML, CSS e módulos ES nativos, dados em IndexedDB e cache estático via service worker. A atualização preserva o identificador do banco local da v0.1. Se uma sessão anterior ainda estiver salva neste navegador, o cache daquela sessão é incorporado sem substituir registros locais existentes; a sessão local é removida depois da persistência. A aplicação nunca consulta o backend.
 
-Foi escolhida uma frontend estática sem bibliotecas externas, reduzindo dependências e facilitando hospedagem em GitHub Pages e operação offline. Em vez do modelo relacional completo sugerido no prompt, a entrega inicial usa entidades tipadas em JSONB, com UUID, usuário, tipo, versão e data. Isso facilita sincronização incremental e privacidade; a normalização de vínculos e auditoria é etapa posterior. Não há chave privada no frontend. O arquivo config.mjs inclui somente URL e chave publicável do projeto.
+O projeto Supabase provisionado na v0.1 permanece intacto e protegido por RLS. Migrações e funções da v0.1 permanecem no repositório como histórico técnico, mas **não são utilizadas pela v0.2**. Nenhuma política de acesso público foi criada. A sincronização entre dispositivos não é oferecida, pois não há identidade de usuário autenticada.
 
-## Banco provisionado
+Para transferir dados, use Backup e exportação → Backup completo JSON, depois restaure o arquivo no aparelho de destino. Mantenha cópias externas: limpar os dados do navegador/aplicativo pode remover o caderno. O link público não disponibiliza os registros locais de outro dispositivo.
 
-Projeto: `caderno-erros-inteligente` (organização autorizada; região São Paulo).
-Referência: `hddgxyjcwffojbsvqorn`.
-O custo retornado para criação foi US$ 0/mês. Não foi ativada cobrança. Limites e disponibilidade podem variar.
+## ChatGPT sem API
 
-- Migration: `supabase/migrations/20261228171000_foundation.sql`.
-- `study_items`: registros de erro, disciplina, concurso, revisão, questões, tentativas, sessões, simulados, legislação, planos, configurações, lotes e flashcards.
-- `sync_study_item`: operação atômica de inserir ou atualizar com versão esperada. Retorno vazio indica conflito. O cliente não considera sucesso antes de receber confirmação.
-- `cei_private.ai_usage` / `global_usage`: controle diário por usuário e global, intervalo mínimo de oito segundos por usuário; sem acesso de usuários.
-- `reserve_ai_usage`: RPC disponível somente para service_role. Limita a 20 chamadas por dia por usuário e 200 no projeto, contando inclusive tentativas com falha.
-
-O RLS permite somente SELECT, INSERT e UPDATE do próprio usuário (a exclusão do caderno é tombstone; exclusão de conta remove todos os dados via FK). A função de IA autentica cada chamada via Auth Get User antes de qualquer ação; a configuração verify_jwt=false é intencional para aceitar chaves modernas, não representa acesso público aos dados.
-
-## Configurar autenticação e IA
-
-No painel Supabase, Authentication > URL Configuration, configure a Site URL para o endereço publicado e adicione o endereço permitido de redirecionamento. Confirme a configuração de recuperação e confirmação de e-mail; caso necessário configure SMTP. Login Google não foi ativado nesta versão.
-
-IA está **desativada por padrão** para evitar consumo e cobrança. Não compartilhe uma chave privada em conversa nem a coloque em config.mjs, no GitHub ou no navegador. No projeto Supabase, Edge Functions > Secrets, informe:
-
-- AI_PROVIDER: groq, gemini, openrouter ou openai.
-- AI_MODEL: identificador exato de um modelo atualmente disponível e com cota adequada no provedor selecionado.
-- AI_API_KEY: chave criada no provedor autorizado.
-- AI_ENABLED: true somente após conferir a gratuidade e desativar qualquer recarga/cobrança automática no provedor.
-
-A Edge Function ai já foi implantada; alterações podem ser implantadas com o CLI Supabase, respeitando autenticação própria. Ollama exige backend local acessível com configuração própria e não está habilitado. Os provedores variam em suporte a JSON; o aplicativo valida resultados e mantém registros quando a geração falha.
+Acesse Importação inteligente, cole o texto e copie o prompt. Envie o prompt ao ChatGPT nesta conversa e cole o JSON retornado. Valide e aprove os registros antes de salvar. Para questões, use Copiar prompt para ChatGPT e Validar e importar questões. As opções de macetes e assistente copiam prompts com conteúdo selecionado; cole e confira a resposta manualmente.
 
 ## GitHub Pages
 
@@ -64,8 +30,7 @@ A Edge Function ai já foi implantada; alterações podem ser implantadas com o 
 2. Envie o conteúdo deste diretório (não inclua o ZIP dentro do repositório).
 3. Em Settings > Pages, selecione GitHub Actions como fonte.
 4. Execute o workflow Publish static PWA. Ele roda os testes unitários e publica somente os arquivos de frontend. O SQL e a Edge Function permanecem no código-fonte, não no bundle publicado.
-5. Abra a URL informada na página Pages; valide a criação de conta, confirmação e sincronização no navegador antes de usar dados importantes.
-6. Ajuste a URL de autenticação do Supabase (seção anterior).
+5. Abra a URL informada na página Pages e valide a entrada direta e a persistência local.
 
 Não confirme publicação pelo nome do repositório: aguarde resultado do deploy e abra a página efetiva. URLs relativas permitem hospedagem em subdiretórios.
 
@@ -76,25 +41,25 @@ Não confirme publicação pelo nome do repositório: aguarde resultado do deplo
 - **Importação:** JSON schema_version 1.0, CSV com cabeçalhos do formulário, texto via IA quando ativada. Prévia editável; duplicatas exatas normalizadas ignoradas. Use o prompt externo quando a cota acabar.
 - **Revisões:** responda mentalmente ou escreva; revele a correção; marque Errei/Difícil/Bom/Fácil. O passo parte de zero e usa intervalos 1,3,7,15,30,60,90,180 dias. Errei volta ao primeiro passo, Difícil recua um, Bom avança um, Fácil avança dois; passos limitados. Histórico e próxima data são salvos. Trata-se de algoritmo simples, não FSRS.
 - **Flashcards:** derivados das perguntas e correções de registros ativos.
-- **Questões:** IA configurada ou treino local a partir de no mínimo duas correções da mesma disciplina. A tela só mostra gabarito/comentário após confirmação. O treino local não é geração por IA.
+- **Questões:** ChatGPT via prompt/importação JSON ou treino local a partir de no mínimo duas correções da mesma disciplina. A tela só mostra gabarito/comentário após confirmação. O treino local não é geração por IA.
 - **Concursos, simulados, legislação, disciplinas e plano:** formulários de organização; fontes jurídicas não são verificadas automaticamente.
 - **Estatísticas:** indicadores reais, taxas apenas com denominador, domínio estimado por média de avaliações (Errei=0, Difícil=40, Bom=78, Fácil=100) e tentativas (incorreta=0, correta=100). Nenhum índice é garantia de aprovação.
 - **Backup:** JSON versionado, CSV, Markdown, flashcards CSV; impressão/PDF pelo navegador. Restauração aditiva, com validação e ignorando IDs/conteúdo existentes.
-- **Offline:** depois de carregada a PWA, o cache estático possibilita reabertura offline. Alterações são salvas no IndexedDB e marcadas como pendentes na conta autenticada. Ao reconectar, sincronize; em conflito escolha manter local ou nuvem. O cache da conta é removido no logout, de modo que backup prévio é necessário se há pendências. O modo convidado não se mistura automaticamente à conta.
+- **Offline:** depois de carregada a PWA, o cache estático possibilita reabertura offline. Alterações são salvas no IndexedDB do dispositivo. Faça backups regularmente.
 - **Instalação:** em HTTPS, Chrome Android: menu Instalar app / Adicionar à tela inicial; Safari iOS: Compartilhar > Adicionar à Tela de Início, se disponível.
 
 ## Testes e limitações
 
 Testes realizados em 28/12/2026:
-- `node --test tests/core.test.mjs`: 11/11 aprovados.
+- `node --test tests/*.test.mjs`: 15/15 aprovados na v0.2 (incluindo preservação de dados na migração e ausência de autenticação).
 - Sintaxe Node de app.mjs/core.mjs/store.mjs: aprovados.
 - `tests/rls.sql` executado em transação no projeto novo com duas identidades de teste: INSERT e UPDATE próprios, conflito de versão, leitura/alteração cruzada e falsificação de propriedade bloqueados. A transação foi revertida.
 - Advisor de segurança: nenhum WARNING/ERROR retornado. Dois INFO em tabelas privadas sem políticas, intencionalmente inacessíveis aos usuários.
-- Edge Function publicada e ACTIVE; execução de IA real ainda não validada por falta de chave/modelo autorizado.
+- Edge Function histórica da v0.1: publicada e ACTIVE; não é utilizada na v0.2, que usa ChatGPT manual.
 - Script E2E `tests/browser_test.py` criado; ambiente de execução não contém binário funcional de Chromium. Resultado pendente, não aprovado.
-- Login de usuário final, recuperação de senha, teste entre dois dispositivos, instalação PWA e ciclo offline ainda precisam de validação em navegador real.
+- Instalação PWA e ciclo offline ainda precisam de validação em dispositivos reais. Login e recuperação de senha foram removidos no modo individual.
 
-Limitações relevantes: não se trata da entrega 2.0 integral. Em particular: a modelagem relacional detalhada e auditoria de versões, associação múltipla entre concursos, geração multimodal/OCR/PDF, anexos binários, notificações push, FSRS, integração Google, análise semântica de reincidência, questões discursivas e demais formatos avançados, exportação XLSX nativa, importação reversível consolidada, metas adaptativas completas, gamificação e testes de acessibilidade integrais são pendentes. Sincronização de múltiplas abas e atomicidade entre revisão e ajuste de registro requerem testes adicionais. A IA depende da configuração e da cota do provedor.
+Limitações relevantes: não se trata da entrega 2.0 integral. Em particular: a modelagem relacional detalhada e auditoria de versões, associação múltipla entre concursos, geração multimodal/OCR/PDF, anexos binários, notificações push, FSRS, integração Google, análise semântica de reincidência, questões discursivas e demais formatos avançados, exportação XLSX nativa, importação reversível consolidada, metas adaptativas completas, gamificação e testes de acessibilidade integrais são pendentes. Sincronização de múltiplas abas e atomicidade entre revisão e ajuste de registro requerem testes adicionais. A IA é utilizada manualmente pelo ChatGPT, não via API.
 
 ## Referências técnicas
 
@@ -107,5 +72,7 @@ Limitações relevantes: não se trata da entrega 2.0 integral. Em particular: a
 - https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site
 
 ## Changelog
+
+v0.2: modo individual local sem login, preservação do armazenamento, prompts manuais para ChatGPT e importação de questões JSON.
 
 v0.1: fundação cloud, RLS, frontend estático, caderno, revisão, importação, perguntas, organização, exportação, PWA inicial, Edge Function de IA desativada e testes de regras.

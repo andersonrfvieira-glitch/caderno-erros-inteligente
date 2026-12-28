@@ -18,10 +18,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test tests/core.test.mjs
+      - run: node --test tests/*.test.mjs
       - run: |
           mkdir site
-          cp index.html styles.css app.mjs core.mjs store.mjs config.mjs icon.svg icon-192.png icon-512.png manifest.webmanifest sw.js .nojekyll site/
+          cp index.html styles.css app.mjs core.mjs store.mjs icon.svg icon-192.png icon-512.png manifest.webmanifest sw.js .nojekyll site/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
