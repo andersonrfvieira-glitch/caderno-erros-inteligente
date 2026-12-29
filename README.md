@@ -1,6 +1,6 @@
-# Caderno de Erros Inteligente — v0.2 (uso individual)
+# Caderno de Erros Inteligente — v0.4.1 (uso individual)
 
-PWA responsiva para aprendizagem por erros, com entrada direta e sem autenticação. A versão 0.2 armazena os dados no IndexedDB de cada navegador/dispositivo; indicações e questões do ChatGPT são importadas explicitamente via JSON. O projeto começa com registros reais vazios; dados de exemplo podem ser importados voluntariamente. A aplicação não depende de chamadas de IA para cadastro, pesquisa, revisão, exportação ou indicadores.
+PWA responsiva para aprendizagem por erros, com entrada direta e sem autenticação. A versão 0.4.1 armazena os dados no IndexedDB de cada navegador/dispositivo e classifica descrições diretamente, sem copiar JSON. O projeto começa com registros reais vazios; dados de exemplo podem ser importados voluntariamente. A aplicação não depende de chamadas de IA para cadastro, pesquisa, revisão, exportação ou indicadores.
 
 ## Executar localmente
 
@@ -20,9 +20,29 @@ O projeto Supabase provisionado na v0.1 permanece intacto e protegido por RLS. M
 
 Para transferir dados, use Backup e exportação → Backup completo JSON, depois restaure o arquivo no aparelho de destino. Mantenha cópias externas: limpar os dados do navegador/aplicativo pode remover o caderno. O link público não disponibiliza os registros locais de outro dispositivo.
 
-## ChatGPT sem API
+## Classificação automática de descrições
 
-Acesse Importação inteligente, cole o texto e copie o prompt. Envie o prompt ao ChatGPT nesta conversa e cole o JSON retornado. Valide e aprove os registros antes de salvar. Para questões, use Copiar prompt para ChatGPT e Validar e importar questões. As opções de macetes e assistente copiam prompts com conteúdo selecionado; cole e confira a resposta manualmente.
+1. Abra Novo registro e digite ou cole a descrição. Em instantes, a matéria, o assunto, a categoria temática e, quando identificável, o subassunto são sugeridos. Também é possível clicar em **Classificar descrição**.
+2. Confira e ajuste as sugestões; nenhum registro é salvo sem sua confirmação. Os valores preenchidos manualmente são preservados durante a digitação.
+3. No caso de várias descrições, abra Importação inteligente, cole o texto com uma descrição por marcador ou parágrafo e clique em **Classificar texto**. Revise os resultados e salve os aprovados. Entradas sem correspondência suficiente ficam pendentes para edição.
+
+O classificador é local, baseado em uma taxonomia inicial de concursos, termos reconhecíveis e reaproveitamento de classificações já registradas. Ele não é um modelo de IA generativa: temas novos ou ambíguos podem exigir preenchimento manual. A classificação não verifica a correção de uma questão ou cria fundamentos legais. A categoria temática fica separada do tipo de registro (erro ou revisão) e dos motivos do erro.
+
+JSON e CSV permanecem opcionais para importar dados estruturados. Para questões e assistente, permanecem as funções manuais já existentes: não usam uma API externa.
+
+## Salvamento de novos registros (v0.4.1)
+
+Somente a descrição é necessária para cadastrar um erro. O clique em Salvar registro executa a classificação novamente, mesmo que a sugestão ainda não tenha terminado. Assuntos desconhecidos ficam como **A classificar**, editáveis depois. A interface abre o caderno sem filtros após salvar. Um erro de gravação é exibido dentro do formulário; os dados digitados ficam preservados. O banco IndexedDB existente continua primário; se falhar, o aplicativo usa o armazenamento local alternativo quando disponível. Não confirma salvamento quando ambos falham.
+
+O teste `node tests/html-save-integration.mjs caminho/do/arquivo.html` executa o JavaScript do HTML distribuído usando adaptadores de formulário e IndexedDB em Node, incluindo uma nova instância recuperando registros. O script específico de navegador permanece disponível separadamente.
+
+## Macetes automáticos
+
+- A descrição ou correção gera uma sugestão diretamente no campo **Macete automático**, sem copiar prompts.
+- **Gerar macete** percorre as alternativas disponíveis; os botões de opção permitem escolher uma delas. A alteração manual não é sobrescrita enquanto o estudante digita.
+- A importação em lote também preenche macetes; registros antigos podem receber ou trocar o macete pela tela de detalhes.
+- O motor local usa regras mnemônicas temáticas, siglas de listas explícitas, a correção fornecida e macetes de descrições idênticas. Se não houver conhecimento suficiente, oferece um lembrete de recuperação, não uma afirmação inventada. A origem e a referência, quando disponível, ficam salvas com o registro.
+- Exemplo conferido no CTB, arts. 12, XIV, e 14, IX: **CETRAN/CONTRANDIFE: M de Municípios. CONTRAN: União, Estados e DF.** Consulte sempre a legislação oficial vigente.
 
 ## GitHub Pages
 
@@ -37,8 +57,8 @@ Não confirme publicação pelo nome do repositório: aguarde resultado do deplo
 ## Manual do usuário
 
 - **Início:** métricas reais e revisões pendentes. Sem denominador, taxas exibem traço.
-- **Caderno:** registro rápido, edição, filtros de disciplina/motivo/status, favoritos, modo cartões/tabela, duplicação, arquivamento e exclusões.
-- **Importação:** JSON schema_version 1.0, CSV com cabeçalhos do formulário, texto via IA quando ativada. Prévia editável; duplicatas exatas normalizadas ignoradas. Use o prompt externo quando a cota acabar.
+- **Caderno:** registro rápido, edição, filtros de matéria/categoria/motivo/status, favoritos, modo cartões/tabela, duplicação, arquivamento e exclusões.
+- **Importação:** classificação local de texto livre com prévia editável e aprovação. JSON schema_version 1.0 e CSV continuam disponíveis de forma opcional; duplicatas exatas normalizadas são ignoradas.
 - **Revisões:** responda mentalmente ou escreva; revele a correção; marque Errei/Difícil/Bom/Fácil. O passo parte de zero e usa intervalos 1,3,7,15,30,60,90,180 dias. Errei volta ao primeiro passo, Difícil recua um, Bom avança um, Fácil avança dois; passos limitados. Histórico e próxima data são salvos. Trata-se de algoritmo simples, não FSRS.
 - **Flashcards:** derivados das perguntas e correções de registros ativos.
 - **Questões:** ChatGPT via prompt/importação JSON ou treino local a partir de no mínimo duas correções da mesma disciplina. A tela só mostra gabarito/comentário após confirmação. O treino local não é geração por IA.
@@ -51,7 +71,7 @@ Não confirme publicação pelo nome do repositório: aguarde resultado do deplo
 ## Testes e limitações
 
 Testes realizados em 28/12/2026:
-- `node --test tests/*.test.mjs`: 15/15 aprovados na v0.2 (incluindo preservação de dados na migração e ausência de autenticação).
+- `node --test tests/*.test.mjs`: 35/35 aprovados na v0.4.1, incluindo classificação, macetes, alternativas, preservação da correção, fallback seguro, compatibilidade de backup e preservação do modo individual.
 - Sintaxe Node de app.mjs/core.mjs/store.mjs: aprovados.
 - `tests/rls.sql` executado em transação no projeto novo com duas identidades de teste: INSERT e UPDATE próprios, conflito de versão, leitura/alteração cruzada e falsificação de propriedade bloqueados. A transação foi revertida.
 - Advisor de segurança: nenhum WARNING/ERROR retornado. Dois INFO em tabelas privadas sem políticas, intencionalmente inacessíveis aos usuários.
@@ -59,7 +79,7 @@ Testes realizados em 28/12/2026:
 - Script E2E `tests/browser_test.py` criado; ambiente de execução não contém binário funcional de Chromium. Resultado pendente, não aprovado.
 - Instalação PWA e ciclo offline ainda precisam de validação em dispositivos reais. Login e recuperação de senha foram removidos no modo individual.
 
-Limitações relevantes: não se trata da entrega 2.0 integral. Em particular: a modelagem relacional detalhada e auditoria de versões, associação múltipla entre concursos, geração multimodal/OCR/PDF, anexos binários, notificações push, FSRS, integração Google, análise semântica de reincidência, questões discursivas e demais formatos avançados, exportação XLSX nativa, importação reversível consolidada, metas adaptativas completas, gamificação e testes de acessibilidade integrais são pendentes. Sincronização de múltiplas abas e atomicidade entre revisão e ajuste de registro requerem testes adicionais. A IA é utilizada manualmente pelo ChatGPT, não via API.
+Limitações relevantes: não se trata da entrega 2.0 integral. Em particular: a modelagem relacional detalhada e auditoria de versões, associação múltipla entre concursos, geração multimodal/OCR/PDF, anexos binários, notificações push, FSRS, integração Google, análise semântica de reincidência, questões discursivas e demais formatos avançados, exportação XLSX nativa, importação reversível consolidada, metas adaptativas completas, gamificação e testes de acessibilidade integrais são pendentes. Sincronização de múltiplas abas e atomicidade entre revisão e ajuste de registro requerem testes adicionais. A classificação de descrições funciona localmente; funções de geração avançada do ChatGPT continuam manuais, não via API.
 
 ## Referências técnicas
 
@@ -76,3 +96,12 @@ Limitações relevantes: não se trata da entrega 2.0 integral. Em particular: a
 v0.2: modo individual local sem login, preservação do armazenamento, prompts manuais para ChatGPT e importação de questões JSON.
 
 v0.1: fundação cloud, RLS, frontend estático, caderno, revisão, importação, perguntas, organização, exportação, PWA inicial, Edge Function de IA desativada e testes de regras.
+
+
+v0.3: classificação de descrição no cadastro e em lote, campo categoria temática persistido, filtro de categoria, exportação e testes. Sem alterações no backend.
+
+
+v0.4: geração local de macetes no cadastro, na importação em lote e nos registros existentes, com alternativas, origem, referência e proteção de edições manuais. Sem alterações no backend.
+
+
+v0.4.1: corrige bloqueio do cadastro por campos de classificação ainda vazios, gravação por descrição imediata, classificação pendente, mensagem de erro no formulário, confirmação de persistência e armazenamento local alternativo.
